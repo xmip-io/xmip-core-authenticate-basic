@@ -15,6 +15,13 @@
 //! The user-id and password are UTF-8, as the `charset` parameter of RFC
 //! 7617 section 2.1 lets a server announce; a credential that is not text
 //! is refused as such rather than compared byte by byte.
+//!
+//! Outward, the same module presents a user and password to the far side
+//! ([`present::BasicPresenter`]; ADR-0019 clause 3, amendment 2026-12-04).
+
+pub mod present;
+
+pub use present::BasicPresenter;
 
 use authenticate::store::CredentialStore;
 use authenticate::{AuthenticateError, Authenticator};
@@ -22,7 +29,20 @@ use context::Verified;
 use identify::Presented;
 use identify::authorization;
 use identify::evidence::{self, BASIC_CREDENTIAL};
-use xcore::{Mechanism, mechanism};
+use xcore::{Assurance, IdentityClass, Layer, Mechanism};
+
+/// The mechanism this module implements, declared here: a user name and
+/// password both sides hold, sent inside the channel (RFC 7617).
+#[must_use]
+pub fn mechanism() -> Mechanism {
+    Mechanism::declare(
+        env!("CARGO_PKG_NAME"),
+        "basic",
+        IdentityClass::SharedSecret,
+        Layer::Transport,
+        Assurance::Authenticates,
+    )
+}
 
 /// Verifies a `username` claim with a `basic.credential` proof.
 pub struct BasicAuthenticator {
@@ -44,7 +64,7 @@ impl BasicAuthenticator {
 
 impl Authenticator for BasicAuthenticator {
     fn mechanism(&self) -> Mechanism {
-        mechanism::basic()
+        crate::mechanism()
     }
 
     fn verify(&self, presented: &Presented) -> Result<Verified, AuthenticateError> {
@@ -77,6 +97,7 @@ impl Authenticator for BasicAuthenticator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use authenticate::mechanism;
 
     fn verifier() -> BasicAuthenticator {
         BasicAuthenticator::new(CredentialStore::from_entries(
@@ -102,7 +123,7 @@ mod tests {
             Verified::Proven
         );
         // With the scheme word still in front, the same.
-        let prefixed = Presented::passed(mechanism::basic(), "Aladdin").with_proof(
+        let prefixed = Presented::passed(crate::mechanism(), "Aladdin").with_proof(
             evidence::BASIC_CREDENTIAL,
             "Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==",
         );

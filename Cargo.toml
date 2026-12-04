@@ -19,9 +19,7 @@ authenticate = { workspace = true }
 identify = { workspace = true }
 xcore = { workspace = true }
 context = { workspace = true }
-
-[dev-dependencies]
-# The estate's base 64, to encode a Basic credential as a client would.
+# The estate's base 64, which the credential is presented in.
 codec = { workspace = true }
 
 [lints]
