@@ -3,7 +3,7 @@ name = "xmip-core-authenticate-basic"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-repository = "https://github.com/IlleNilsson/xmip-core-authenticate-basic"
+repository = "https://github.com/xmip-io/xmip-core-authenticate-basic"
 description = "Authenticate by HTTP Basic: decodes the Basic credential and verifies it against the capability's credential store. A xmip-core-authenticate technology."
 publish.workspace = true
 
