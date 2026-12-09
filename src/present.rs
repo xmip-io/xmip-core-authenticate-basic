@@ -65,8 +65,10 @@ mod tests {
     use xcore::{Secret, SecretName};
 
     fn password(value: &str) -> Secret {
-        let name = SecretName::new("party-x.login").expect("a name");
-        Secret::new(name, SecretKind::Password, value.as_bytes().to_vec()).expect("a secret")
+        let name =
+            SecretName::new("party-x.login").expect("party-x.login should be a secret's name");
+        Secret::new(name, SecretKind::Password, value.as_bytes().to_vec())
+            .expect("the password should be a password secret")
     }
 
     #[test]
@@ -78,9 +80,9 @@ mod tests {
                 AUTHORIZATION,
                 &Channel::protected(),
             )
-            .expect("said");
+            .expect("the user and password should be said");
         assert_eq!(
-            said.text().expect("text"),
+            said.text().expect("what Basic says should be text"),
             "Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==",
             "RFC 7617 section 2's own example"
         );
@@ -109,7 +111,7 @@ mod tests {
                 AUTHORIZATION,
                 &Channel::protected(),
             )
-            .expect_err("a control character");
+            .expect_err("a password holding a control character should be refused");
         assert!(refused.message.contains("party-x.login"), "{refused}");
         assert!(!refused.message.contains("drawn-2"), "{refused}");
 
