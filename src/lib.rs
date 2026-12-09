@@ -28,7 +28,7 @@ use authenticate::{AuthenticateError, Authenticator};
 use context::Verified;
 use identify::Presented;
 use identify::authorization;
-use identify::evidence::{self, BASIC_CREDENTIAL};
+use identify::evidence::BASIC_CREDENTIAL;
 use xcore::{Assurance, IdentityClass, Layer, Mechanism};
 
 /// The mechanism this module implements, declared here: a user name and
@@ -65,12 +65,12 @@ impl BasicAuthenticator {
 
 impl Authenticator for BasicAuthenticator {
     fn mechanism(&self) -> Mechanism {
-        crate::mechanism()
+        mechanism()
     }
 
     fn verify(&self, presented: &Presented) -> Result<Verified, AuthenticateError> {
         authenticate::account::user_claim(presented, &self.mechanism())?;
-        let credential = presented.proof(evidence::BASIC_CREDENTIAL).ok_or_else(|| {
+        let credential = presented.proof(BASIC_CREDENTIAL).ok_or_else(|| {
             AuthenticateError::new(format!(
                 "no '{BASIC_CREDENTIAL}' proof was presented with the username '{}'",
                 presented.value
@@ -108,17 +108,15 @@ mod tests {
     }
 
     fn claim(username: &str, pair: &str) -> Presented {
-        Presented::passed(mechanism::username(), username).with_proof(
-            evidence::BASIC_CREDENTIAL,
-            codec::base64::encode(pair.as_bytes()),
-        )
+        Presented::passed(mechanism::username(), username)
+            .with_proof(BASIC_CREDENTIAL, codec::base64::encode(pair.as_bytes()))
     }
 
     #[test]
     fn the_rfc_7617_credential_proves_aladdin() {
         // RFC 7617 section 2: Aladdin, open sesame.
         let presented = Presented::passed(mechanism::username(), "Aladdin")
-            .with_proof(evidence::BASIC_CREDENTIAL, "QWxhZGRpbjpvcGVuIHNlc2FtZQ==");
+            .with_proof(BASIC_CREDENTIAL, "QWxhZGRpbjpvcGVuIHNlc2FtZQ==");
         assert_eq!(
             verifier()
                 .verify(&presented)
@@ -126,10 +124,8 @@ mod tests {
             Verified::Proven
         );
         // With the scheme word still in front, the same.
-        let prefixed = Presented::passed(crate::mechanism(), "Aladdin").with_proof(
-            evidence::BASIC_CREDENTIAL,
-            "Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==",
-        );
+        let prefixed = Presented::passed(mechanism(), "Aladdin")
+            .with_proof(BASIC_CREDENTIAL, "Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==");
         assert_eq!(
             verifier()
                 .verify(&prefixed)
@@ -152,8 +148,8 @@ mod tests {
     #[test]
     fn a_credential_that_is_not_base64_or_has_no_colon_is_refused_by_reason() {
         let verifier = verifier();
-        let garbage = Presented::passed(mechanism::username(), "alice")
-            .with_proof(evidence::BASIC_CREDENTIAL, "!!");
+        let garbage =
+            Presented::passed(mechanism::username(), "alice").with_proof(BASIC_CREDENTIAL, "!!");
         assert!(
             verifier
                 .verify(&garbage)
@@ -161,10 +157,8 @@ mod tests {
                 .message
                 .contains("not base64")
         );
-        let bare = Presented::passed(mechanism::username(), "alice").with_proof(
-            evidence::BASIC_CREDENTIAL,
-            codec::base64::encode("alice".as_bytes()),
-        );
+        let bare = Presented::passed(mechanism::username(), "alice")
+            .with_proof(BASIC_CREDENTIAL, codec::base64::encode("alice".as_bytes()));
         assert!(
             verifier
                 .verify(&bare)

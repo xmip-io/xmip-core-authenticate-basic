@@ -10,6 +10,7 @@
 
 use authenticate::AuthenticateError;
 use authenticate::present::{Channel, Exchange, Form, Frame, Identity, Once, Presenter, Said};
+use authenticate::zeroed::{self, Zeroizing};
 use xcore::{Mechanism, SecretKind};
 
 /// HTTP's `Authorization: Basic`.
@@ -53,15 +54,17 @@ impl Presenter for BasicPresenter {
                 identity.secret.name()
             )));
         }
-        let pair = format!("{user}:{password}");
-        let credential = codec::base64::encode(pair.as_bytes());
-        Ok(Once::saying(Said::from(format!("Basic {credential}"))))
+        // Each copy of the password is zeroed as it goes (`authenticate::zeroed`).
+        let pair = zeroed::joined(&[user, password]);
+        let credential = Zeroizing::new(codec::base64::encode(pair.as_bytes()));
+        Ok(Once::saying(Said::credential("Basic", &credential)))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::assert_matches;
     use xcore::{Secret, SecretName};
 
     fn password(value: &str) -> Secret {
@@ -93,14 +96,13 @@ mod tests {
     fn a_user_or_password_basic_cannot_carry_is_refused_and_the_password_never_said() {
         let held = password("drawn-1");
         for user in ["party:x", "party\r\nX-Forged: 1"] {
-            assert!(
-                BasicPresenter
-                    .said(
-                        Identity::new(user, &held),
-                        AUTHORIZATION,
-                        &Channel::protected()
-                    )
-                    .is_err(),
+            assert_matches!(
+                BasicPresenter.said(
+                    Identity::new(user, &held),
+                    AUTHORIZATION,
+                    &Channel::protected()
+                ),
+                Err(_),
                 "{user}"
             );
         }
@@ -116,10 +118,10 @@ mod tests {
         assert!(!refused.message.contains("drawn-2"), "{refused}");
 
         let sasl = Form::new(Frame::Sasl, "PLAIN");
-        assert!(
-            BasicPresenter
-                .present(Identity::new("party-x", &held), sasl, &Channel::protected())
-                .is_err()
-        );
+        let other = BasicPresenter
+            .present(Identity::new("party-x", &held), sasl, &Channel::protected())
+            .err()
+            .expect("a SASL form should be refused");
+        assert!(other.message.contains("is not presented in"), "{other}");
     }
 }
