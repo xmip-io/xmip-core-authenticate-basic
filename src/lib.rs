@@ -28,7 +28,7 @@ use authenticate::{AuthenticateError, Authenticator};
 use context::Verified;
 use identify::Presented;
 use identify::authorization;
-use identify::evidence::{self, BASIC_CREDENTIAL};
+use identify::evidence::BASIC_CREDENTIAL;
 use xcore::{Assurance, IdentityClass, Layer, Mechanism};
 
 /// The mechanism this module implements, declared here: a user name and
@@ -45,6 +45,7 @@ pub fn mechanism() -> Mechanism {
 }
 
 /// Verifies a `username` claim with a `basic.credential` proof.
+#[derive(Debug)]
 pub struct BasicAuthenticator {
     store: CredentialStore,
 }
@@ -64,12 +65,12 @@ impl BasicAuthenticator {
 
 impl Authenticator for BasicAuthenticator {
     fn mechanism(&self) -> Mechanism {
-        crate::mechanism()
+        mechanism()
     }
 
     fn verify(&self, presented: &Presented) -> Result<Verified, AuthenticateError> {
         authenticate::account::user_claim(presented, &self.mechanism())?;
-        let credential = presented.proof(evidence::BASIC_CREDENTIAL).ok_or_else(|| {
+        let credential = presented.proof(BASIC_CREDENTIAL).ok_or_else(|| {
             AuthenticateError::new(format!(
                 "no '{BASIC_CREDENTIAL}' proof was presented with the username '{}'",
                 presented.value
@@ -107,28 +108,28 @@ mod tests {
     }
 
     fn claim(username: &str, pair: &str) -> Presented {
-        Presented::passed(mechanism::username(), username).with_proof(
-            evidence::BASIC_CREDENTIAL,
-            codec::base64::encode(pair.as_bytes()),
-        )
+        Presented::passed(mechanism::username(), username)
+            .with_proof(BASIC_CREDENTIAL, codec::base64::encode(pair.as_bytes()))
     }
 
     #[test]
     fn the_rfc_7617_credential_proves_aladdin() {
         // RFC 7617 section 2: Aladdin, open sesame.
         let presented = Presented::passed(mechanism::username(), "Aladdin")
-            .with_proof(evidence::BASIC_CREDENTIAL, "QWxhZGRpbjpvcGVuIHNlc2FtZQ==");
+            .with_proof(BASIC_CREDENTIAL, "QWxhZGRpbjpvcGVuIHNlc2FtZQ==");
         assert_eq!(
-            verifier().verify(&presented).expect("verified"),
+            verifier()
+                .verify(&presented)
+                .expect("the claim should be checked"),
             Verified::Proven
         );
         // With the scheme word still in front, the same.
-        let prefixed = Presented::passed(crate::mechanism(), "Aladdin").with_proof(
-            evidence::BASIC_CREDENTIAL,
-            "Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==",
-        );
+        let prefixed = Presented::passed(mechanism(), "Aladdin")
+            .with_proof(BASIC_CREDENTIAL, "Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==");
         assert_eq!(
-            verifier().verify(&prefixed).expect("verified"),
+            verifier()
+                .verify(&prefixed)
+                .expect("the claim should be checked"),
             Verified::Proven
         );
     }
@@ -139,7 +140,7 @@ mod tests {
         assert_eq!(
             verifier
                 .verify(&claim("alice", "alice:pen"))
-                .expect("verified"),
+                .expect("the claim should be checked"),
             Verified::Refused
         );
     }
@@ -147,23 +148,21 @@ mod tests {
     #[test]
     fn a_credential_that_is_not_base64_or_has_no_colon_is_refused_by_reason() {
         let verifier = verifier();
-        let garbage = Presented::passed(mechanism::username(), "alice")
-            .with_proof(evidence::BASIC_CREDENTIAL, "!!");
+        let garbage =
+            Presented::passed(mechanism::username(), "alice").with_proof(BASIC_CREDENTIAL, "!!");
         assert!(
             verifier
                 .verify(&garbage)
-                .expect_err("refused")
+                .expect_err("the claim should be refused")
                 .message
                 .contains("not base64")
         );
-        let bare = Presented::passed(mechanism::username(), "alice").with_proof(
-            evidence::BASIC_CREDENTIAL,
-            codec::base64::encode("alice".as_bytes()),
-        );
+        let bare = Presented::passed(mechanism::username(), "alice")
+            .with_proof(BASIC_CREDENTIAL, codec::base64::encode("alice".as_bytes()));
         assert!(
             verifier
                 .verify(&bare)
-                .expect_err("refused")
+                .expect_err("the claim should be refused")
                 .message
                 .contains("no colon")
         );
@@ -173,7 +172,7 @@ mod tests {
     fn a_credential_naming_another_user_than_the_claim_is_refused() {
         let failure = verifier()
             .verify(&claim("bob", "alice:pencil"))
-            .expect_err("refused");
+            .expect_err("the claim should be refused");
         assert!(failure.message.contains("'bob'") && failure.message.contains("'alice'"));
     }
 
@@ -181,7 +180,7 @@ mod tests {
     fn a_username_without_a_credential_proof_is_refused_by_name() {
         let failure = verifier()
             .verify(&Presented::passed(mechanism::username(), "alice"))
-            .expect_err("refused");
+            .expect_err("the claim should be refused");
         assert!(
             failure.message.contains("'basic.credential'"),
             "{}",
@@ -192,7 +191,9 @@ mod tests {
     #[test]
     fn another_mechanisms_claim_is_not_this_verifiers() {
         let token = Presented::passed(mechanism::bearer(), "t").with_proof("bearer.token", "x");
-        let failure = verifier().verify(&token).expect_err("refused");
+        let failure = verifier()
+            .verify(&token)
+            .expect_err("the claim should be refused");
         assert!(failure.message.contains("'bearer'"), "{}", failure.message);
     }
 }
